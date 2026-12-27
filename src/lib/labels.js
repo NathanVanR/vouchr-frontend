@@ -15,12 +15,9 @@ export const SERVICE_LABELS = {
 }
 
 /** The services a project can require someone to be receiving before they take part. */
-export const PREREQUISITE_SERVICES = {
-  COUNSELLING: SERVICE_LABELS.COUNSELLING,
-  COURSE: SERVICE_LABELS.COURSE,
-  BUDGETING_HELP: SERVICE_LABELS.BUDGETING_HELP,
-  CHECK_IN: SERVICE_LABELS.CHECK_IN,
-}
+export const PREREQUISITE_SERVICES = Object.fromEntries(
+  ['COUNSELLING', 'COURSE', 'BUDGETING_HELP', 'CHECK_IN'].map((type) => [type, SERVICE_LABELS[type]]),
+)
 
 export const PROJECT_TYPE_LABELS = {
   FEEDING_SCHEME: 'Feeding scheme',
@@ -72,19 +69,30 @@ export const CARE_STATUS_LABELS = {
 }
 
 /** Relationship of a dependent to the adult they are registered under. */
-export const RELATIONSHIP_OPTIONS = [
-  ['CHILD', 'Child'],
-  ['STEPCHILD', 'Stepchild'],
-  ['FOSTER_CHILD', 'Foster child'],
-  ['GRANDCHILD', 'Grandchild'],
-  ['SIBLING', 'Sibling'],
-  ['NIECE_NEPHEW', 'Niece / nephew'],
-  ['SPOUSE_PARTNER', 'Spouse / partner'],
-  ['PARENT', 'Parent'],
-  ['OTHER_RELATIVE', 'Other relative'],
-  ['OTHER', 'Other'],
-]
-export const RELATIONSHIP_LABELS = Object.fromEntries(RELATIONSHIP_OPTIONS)
+export const RELATIONSHIP_LABELS = {
+  CHILD: 'Child',
+  STEPCHILD: 'Stepchild',
+  FOSTER_CHILD: 'Foster child',
+  GRANDCHILD: 'Grandchild',
+  SIBLING: 'Sibling',
+  NIECE_NEPHEW: 'Niece / nephew',
+  SPOUSE_PARTNER: 'Spouse / partner',
+  PARENT: 'Parent',
+  OTHER_RELATIVE: 'Other relative',
+  OTHER: 'Other',
+}
+
+/** Extra details asked when enrolling someone, by type of project. They are kept with the enrolment. */
+export const EXTRA_FIELDS = {
+  GLASSES_DRIVE: [{ key: 'prescription', label: 'Prescription / notes', placeholder: 'e.g. +1.50 both eyes' }],
+  SCHOOL_SUPPLIES_DRIVE: [{ key: 'grade', label: 'Grade', placeholder: 'e.g. 4' }],
+  CLOTHING_DRIVE: [{ key: 'sizes', label: 'Sizes', placeholder: 'e.g. child 6-7, adult M' }],
+}
+
+export const GENDER_LABELS = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' }
+
+/** Care plan items that still count. */
+export const OPEN_CARE = ['PENDING', 'ATTENDING', 'LAPSED']
 
 export const CONSENT_LABELS = {
   VALID: 'Consent signed',
@@ -103,5 +111,40 @@ export const serviceName = (type, label) =>
 export const projectTypeName = (type, label) =>
   type === 'OTHER' && label ? label : PROJECT_TYPE_LABELS[type] || type
 
-/** Org roles come back as ROLE_ORG_ADMIN or ADMIN depending on the endpoint. */
-export const isAdminRole = (role) => role === 'ROLE_ORG_ADMIN' || role === 'ADMIN'
+/** "2 people", "1 person". */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** What a profile is missing, in words. */
+export const missingNames = (item) => (item.missingFields || []).map((f) => MISSING_FIELD_LABELS[f] || f).join(', ')
+
+export const consentTone = (status) => (status === 'VALID' ? 'ok' : 'bad')
+
+/** [badge colour, text] of an organisation's part in a project, of a partnership and of a referral. */
+export const PARTICIPANT_BADGES = {
+  PENDING: ['info', 'Invited'],
+  REQUESTED: ['info', 'Asked to join'],
+  ACTIVE: ['ok', 'Taking part'],
+  DECLINED: ['bad', 'Declined'],
+  ENDED: ['bad', 'Ended'],
+}
+
+export const PARTNERSHIP_BADGES = {
+  PENDING: ['info', 'Waiting for a reply'],
+  ACTIVE: ['ok', 'Active'],
+}
+
+export const REFERRAL_BADGES = {
+  PENDING: ['info', 'Waiting for a reply'],
+  ACCEPTED: ['ok', 'Accepted'],
+  DECLINED: ['bad', 'Declined'],
+  CLOSED: ['bad', 'Closed'],
+}
+
+/** The organisation on the other side of a partnership: { id, name }. */
+export const otherSide = (partnership, orgId) =>
+  partnership.requesterOrganizationId === orgId
+    ? { id: partnership.partnerOrganizationId, name: partnership.partnerOrganizationName }
+    : { id: partnership.requesterOrganizationId, name: partnership.requesterOrganizationName }
+
+export const activePartners = (partnerships, orgId) =>
+  (partnerships || []).filter((p) => p.status === 'ACTIVE').map((p) => otherSide(p, orgId))

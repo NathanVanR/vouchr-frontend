@@ -1,241 +1,119 @@
 import { useState } from 'react'
-import { createPerson, updatePerson } from '../../lib/api.js'
-import { fullName, todayIso } from '../../lib/format.js'
-import { RELATIONSHIP_OPTIONS } from '../../lib/labels.js'
-import {
-  STREET_ADDRESS_MESSAGE, dateOfBirthFromSaId, dateOfBirthMatchesId, isValidSaId, isValidStreetAddress, normaliseStreetAddress,
-} from '../../lib/validation.js'
-import { useApiMutation } from '../../hooks/useApiMutation.js'
-import { peopleKey, usePerson } from '../../hooks/people.js'
-import Field from '../../components/Field.jsx'
-import Sheet from '../../components/Sheet.jsx'
-import { Skeleton } from '../../components/Skeleton.jsx'
+import { AddressFields, Chip, Choice, Field, Input, Select, Submit } from '../../components/form.jsx'
+import { Load, Problem, Results, Sheet, SheetActions } from '../../components/ui.jsx'
+import { FRESH, api, useApi, useSave } from '../../lib/api.js'
+import { fullName } from '../../lib/format.js'
+import { RELATIONSHIP_LABELS } from '../../lib/labels.js'
+import { BirthDate, Gender, IdNumber } from './PersonFields.jsx'
+import { EMPTY_ADDRESS, useForm } from '../../lib/forms.js'
+import { addressOf, detailsProblem } from '../../lib/validation.js'
 
-const GENDERS = ['MALE', 'FEMALE', 'OTHER']
-
-/** Single search-and-pick for the adult this person is registered under. */
-function PrimaryPicker({ adults, value, onChange }) {
-  const [query, setQuery] = useState('')
+/** Search for the adult this person is registered under. */
+function AdultPicker({ adults, value, onChange }) {
+  const [text, setText] = useState('')
   const chosen = adults.find((p) => p.personId === value)
-  const q = query.trim().toLowerCase()
-  const matches = !chosen && q ? adults.filter((p) => fullName(p).toLowerCase().includes(q)).slice(0, 8) : []
-
+  const q = text.trim().toLowerCase()
+  if (chosen) return <div className="field"><label>Adult</label><div><Chip label={fullName(chosen)} onRemove={() => onChange('')} /></div></div>
   return (
-    <div className="field">
-      <label htmlFor="pf-primary-search">Adult</label>
-      {chosen && (
-        <div>
-          <span className="mp-chip">
-            {fullName(chosen)}
-            <button type="button" aria-label={`Remove ${fullName(chosen)}`} onClick={() => onChange('')}>×</button>
-          </span>
-        </div>
-      )}
-      {!chosen && (
-        <input id="pf-primary-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search adults by name…" autoComplete="off" />
-      )}
-      {!chosen && q && (
-        <ul className="search-results">
-          {matches.map((p) => (
-            <li key={p.personId}>
-              <span>{fullName(p)}</span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onChange(p.personId); setQuery('') }}>Choose</button>
-            </li>
-          ))}
-          {matches.length === 0 && <li className="muted">No adult found.</li>}
-        </ul>
+    <div>
+      <Field label="Adult"><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search adults by name…" autoComplete="off" /></Field>
+      {q && (
+        <Results
+          items={adults.filter((p) => fullName(p).toLowerCase().includes(q)).slice(0, 8)} label={fullName} action="Choose" empty="No adult found."
+          onPick={(p) => { onChange(p.personId); setText('') }}
+        />
       )}
     </div>
   )
 }
 
-function PersonForm({ orgId, existing, people, onDone, onClose }) {
-  const editing = !!existing
-  const v = existing || {}
-  const a = v.address || {}
-  const personId = existing?.personId
-  const adults = people.filter((p) => p.ageGroup !== 'CHILD' && p.personId !== personId)
+const TEXT = ['name', 'surname', 'gender', 'school', 'idNumber', 'dateOfBirth', 'phoneNumber', 'email', 'relationship']
 
-  const [f, setF] = useState({
-    category: !existing ? 'ADULT' : v.ageGroup === 'CHILD' ? 'CHILD' : v.ageGroup === 'ADULT' ? 'ADULT' : 'UNKNOWN',
-    name: v.name || '', surname: v.surname || '', gender: v.gender || '', school: v.school || '',
-    idNumber: v.idNumber || '', dateOfBirth: v.dateOfBirth || '', phoneNumber: v.phoneNumber || '', email: v.email || '',
-    unitNumber: a.unitNumber || '', complexName: a.complexName || '', streetAddress: a.streetAddress || '',
-    suburb: a.suburb || '', city: a.city || '', province: a.province || '',
-    primaryPersonId: v.primaryPersonId && adults.some((p) => p.personId === v.primaryPersonId) ? v.primaryPersonId : '',
-    relationship: v.relationship || '',
+function PersonForm({ orgId, person, people, onDone, onClose }) {
+  const adults = people.filter((p) => p.ageGroup !== 'CHILD' && p.personId !== person?.personId)
+  const form = useForm({
+    ...EMPTY_ADDRESS,
+    ...Object.fromEntries(Object.entries(person?.address || {}).map(([key, v]) => [key, v || ''])),
+    ...Object.fromEntries(TEXT.map((key) => [key, person?.[key] || ''])),
+    ageCategory: person?.ageGroup || 'ADULT',
+    primaryPersonId: adults.find((p) => p.personId === person?.primaryPersonId)?.personId || '',
     consentWhen: 'later',
   })
+  const f = form.values
   const [error, setError] = useState('')
-  const set = (key) => (e) => setF({ ...f, [key]: e.target.value })
-
-  const save = useApiMutation(
-    (payload) => (editing ? updatePerson(personId, payload) : createPerson(orgId, payload)),
-    { invalidate: [peopleKey(orgId), ['families', orgId]], quiet: true },
+  const save = useSave(
+    (details) => (person ? api.patch(`/people/${person.personId}`, details) : api.post(`/organizations/${orgId}/people`, details)),
+    person ? 'Details saved.' : 'Person added.', (saved) => onDone(saved, f.consentWhen === 'now'), { quiet: true },
   )
 
-  function validate() {
-    if (!f.name.trim() || !f.surname.trim()) return 'Enter the first name and surname.'
-    const dob = f.dateOfBirth
-    const id = f.idNumber.trim()
-    if (dob && dob > todayIso()) return 'The date of birth cannot be in the future.'
-    if (id) {
-      if (!isValidSaId(id)) return 'That is not a valid 13-digit South African ID number.'
-      if (dob && !dateOfBirthMatchesId(dob, id)) return 'The date of birth does not match the ID number.'
-    }
-    if (f.streetAddress.trim() && !isValidStreetAddress(f.streetAddress)) return STREET_ADDRESS_MESSAGE
-    if (f.primaryPersonId && f.primaryPersonId === personId) return 'A person cannot be registered under themselves.'
-    return ''
-  }
-
-  function buildPayload() {
-    const t = (key) => f[key].trim()
-    const payload = {
-      name: t('name'), surname: t('surname'),
-      gender: f.gender || null,
-      ageCategory: f.category === 'UNKNOWN' ? null : f.category,
-      school: t('school'), idNumber: t('idNumber'),
-      dateOfBirth: f.dateOfBirth || null,
-      phoneNumber: t('phoneNumber'), email: t('email'),
-      primaryPersonId: f.primaryPersonId || null,
-      relationship: f.relationship || null,
-    }
-    const address = {
-      unitNumber: t('unitNumber'), complexName: t('complexName'), streetAddress: normaliseStreetAddress(f.streetAddress),
-      suburb: t('suburb'), city: t('city'), province: t('province'),
-    }
-    if (Object.values(address).some(Boolean) || editing) payload.address = address // editing: all blank clears the address
-    if (!editing) {
-      // a new record only carries what is known
-      for (const key of Object.keys(payload)) if (payload[key] === '' || payload[key] === null) delete payload[key]
-    }
-    return payload
-  }
-
-  async function submit(e) {
+  function submit(e) {
     e.preventDefault()
-    const problem = validate()
-    if (problem) return setError(problem)
-    setError('')
-    try {
-      const person = await save.mutateAsync(buildPayload())
-      onDone(person, { captureConsent: !editing && f.consentWhen === 'now', editing })
-    } catch (err) {
-      console.error(err)
-      setError(err.message || 'Could not save this person')
+    const problem = f.name.trim() && f.surname.trim() ? detailsProblem(f) : 'Enter the first name and surname.'
+    setError(problem)
+    if (problem) return
+    // blank text clears what is on file; choices that were not made stay as they are
+    const details = {
+      ...Object.fromEntries(TEXT.map((key) => [key, f[key].trim()])), address: addressOf(f), primaryPersonId: f.primaryPersonId || null,
+      gender: f.gender || null, dateOfBirth: f.dateOfBirth || null, relationship: f.relationship || null,
+      ageCategory: f.ageCategory === 'UNKNOWN' ? null : f.ageCategory,
     }
-    return undefined
+    save.mutate(details, { onError: (err) => setError(err.message || 'Could not save this person') })
   }
-
   return (
     <form onSubmit={submit}>
       <p className="muted">
         Only a name and surname are needed. Add whatever else you know now and fill in the rest later.
-        {!editing && ' Consent can be captured now or later; a person needs a valid consent before they can take part in a project or have anything shared.'}
+        {!person && ' Consent can be captured now or later; a person needs a valid consent before they can take part in a project or have anything shared.'}
       </p>
-
-      <div className="choice-row mt" role="radiogroup" aria-label="Age group">
-        {[['ADULT', 'Adult'], ['CHILD', 'Child (under 18)'], ['UNKNOWN', 'Not sure yet']].map(([value, label]) => (
-          <label className="choice" key={value}>
-            <input type="radio" name="category" value={value} checked={f.category === value} onChange={set('category')} /> {label}
-          </label>
-        ))}
-      </div>
-
-      <div className="field-row">
-        <Field label="First name"><input value={f.name} onChange={set('name')} maxLength={255} autoComplete="off" autoFocus={!editing} /></Field>
-        <Field label="Surname"><input value={f.surname} onChange={set('surname')} maxLength={255} autoComplete="off" /></Field>
+      <div className="mt">
+        <Choice form={form} name="ageCategory" options={[['ADULT', 'Adult'], ['CHILD', 'Child (under 18)'], ['UNKNOWN', 'Not sure yet']]} aria-label="Age group" />
       </div>
       <div className="field-row">
-        <Field label="Gender (optional)">
-          <select value={f.gender} onChange={set('gender')}>
-            <option value="">—</option>
-            {GENDERS.map((g) => <option key={g} value={g}>{g[0] + g.slice(1).toLowerCase()}</option>)}
-          </select>
-        </Field>
-        <Field label="School (optional)"><input value={f.school} onChange={set('school')} maxLength={255} /></Field>
+        <Input form={form} name="name" label="First name" maxLength={255} autoComplete="off" autoFocus={!person} />
+        <Input form={form} name="surname" label="Surname" maxLength={255} autoComplete="off" />
       </div>
       <div className="field-row">
-        <Field label="South African ID number (optional)">
-          <input
-            value={f.idNumber}
-            inputMode="numeric"
-            maxLength={13}
-            onChange={(e) => {
-              const idNumber = e.target.value
-              const dob = dateOfBirthFromSaId(idNumber.trim())
-              setF({ ...f, idNumber, dateOfBirth: dob && !f.dateOfBirth ? dob : f.dateOfBirth })
-            }}
-          />
-        </Field>
-        <Field label="Date of birth (optional)">
-          <input type="date" value={f.dateOfBirth} onChange={set('dateOfBirth')} max={todayIso()} />
-        </Field>
+        <Gender form={form} label="Gender (optional)" />
+        <Input form={form} name="school" label="School (optional)" maxLength={255} />
       </div>
       <div className="field-row">
-        <Field label="Phone number (optional)"><input type="tel" value={f.phoneNumber} onChange={set('phoneNumber')} /></Field>
-        <Field label="Email (optional)"><input type="email" value={f.email} onChange={set('email')} /></Field>
+        <IdNumber form={form} label="South African ID number (optional)" />
+        <BirthDate form={form} label="Date of birth (optional)" />
       </div>
-
+      <div className="field-row">
+        <Input form={form} name="phoneNumber" label="Phone number (optional)" type="tel" />
+        <Input form={form} name="email" label="Email (optional)" type="email" />
+      </div>
       <h3>Address (optional)</h3>
-      <div className="field-row" style={{ marginTop: 10 }}>
-        <Field label="Unit number"><input value={f.unitNumber} onChange={set('unitNumber')} /></Field>
-        <Field label="Complex / building"><input value={f.complexName} onChange={set('complexName')} /></Field>
-      </div>
-      <Field label="Street address"><input value={f.streetAddress} onChange={set('streetAddress')} maxLength={255} placeholder="12 Mandela Way" /></Field>
-      <div className="field-row">
-        <Field label="Suburb"><input value={f.suburb} onChange={set('suburb')} /></Field>
-        <Field label="City"><input value={f.city} onChange={set('city')} /></Field>
-        <Field label="Province"><input value={f.province} onChange={set('province')} /></Field>
-      </div>
-
+      <AddressFields form={form} />
       <h3>Registered under (optional)</h3>
       <p className="muted small" style={{ margin: '4px 0 10px' }}>Leave empty for a child with no parent on record.</p>
       <div className="field-row">
-        <PrimaryPicker adults={adults} value={f.primaryPersonId} onChange={(id) => setF({ ...f, primaryPersonId: id })} />
-        <Field label="Relationship to them">
-          <select value={f.relationship} onChange={set('relationship')}>
-            <option value="">—</option>
-            {RELATIONSHIP_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </Field>
+        <AdultPicker adults={adults} value={f.primaryPersonId} onChange={(primaryPersonId) => form.set({ primaryPersonId })} />
+        <Select form={form} name="relationship" label="Relationship to them" empty="—" options={RELATIONSHIP_LABELS} />
       </div>
-
-      {!editing && (
+      {!person && (
         <>
           <h3>Consent</h3>
-          <div className="choice-row" style={{ marginTop: 10 }}>
-            <label className="choice"><input type="radio" name="consent-when" value="later" checked={f.consentWhen === 'later'} onChange={set('consentWhen')} /> Capture consent later</label>
-            <label className="choice"><input type="radio" name="consent-when" value="now" checked={f.consentWhen === 'now'} onChange={set('consentWhen')} /> Capture consent now</label>
+          <div style={{ marginTop: 10 }}>
+            <Choice form={form} name="consentWhen" options={[['later', 'Capture consent later'], ['now', 'Capture consent now']]} aria-label="Consent" />
           </div>
         </>
       )}
-
-      {error && <p className="message error" role="alert">{error}</p>}
-      <div className="sheet-actions">
-        <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn" disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : editing ? 'Save changes' : 'Add person'}
-        </button>
-      </div>
+      <Problem>{error}</Problem>
+      <SheetActions onCancel={onClose}><Submit saving={save.isPending} label={person ? 'Save changes' : 'Add person'} /></SheetActions>
     </form>
   )
 }
 
-/**
- * Add a person (personId empty) or fill in more of their details (personId set).
- * onDone(person, { captureConsent, editing }) runs after saving.
- */
-export default function PersonSheet({ orgId, personId = null, people, onDone, onClose }) {
-  const person = usePerson(personId)
-
+/** Add a person (no personId) or fill in more of their details. onDone(person, captureConsentNow) runs after saving. */
+export default function PersonSheet({ personId, onClose, ...rest }) {
+  const person = useApi(personId && `/people/${personId}`, FRESH)
   return (
     <Sheet title={personId ? 'Update person' : 'Add a person'} onClose={onClose}>
-      {personId && person.isPending && <Skeleton height={200} />}
-      {personId && person.isError && <p className="message error">{person.error.message || 'Could not load this person'}</p>}
-      {(!personId || person.isSuccess) && (
-        <PersonForm orgId={orgId} existing={person.data} people={people} onDone={onDone} onClose={onClose} />
-      )}
+      {personId
+        ? <Load from={person} height={200} error="Could not load this person">{(data) => <PersonForm person={data} onClose={onClose} {...rest} />}</Load>
+        : <PersonForm onClose={onClose} {...rest} />}
     </Sheet>
   )
 }

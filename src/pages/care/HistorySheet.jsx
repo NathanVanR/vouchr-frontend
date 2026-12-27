@@ -1,43 +1,53 @@
-// Everything that has happened for one person: care plan check-ins and status changes (including closed items) and what they
-// were given through projects, newest first. Staff of the person's own organisation only.
-import { formatDateTime } from '../../lib/format.js'
-import { useCareHistory } from '../../hooks/care.js'
-import { useReceived } from '../../hooks/projects.js'
-import { usePersonProfileRequests } from '../../hooks/people.js'
-import Sheet from '../../components/Sheet.jsx'
-import { Skeleton } from '../../components/Skeleton.jsx'
-import { mergeHistory } from './careHelpers.js'
+// Everything that happened for one person, newest first: care plan check-ins and changes (closed items too), what they were
+// given through projects, and profiles a partner completed.
+import { Load, Row, Sheet } from '../../components/ui.jsx'
+import { FRESH, useApi } from '../../lib/api.js'
+import { formatDateTime, fullName } from '../../lib/format.js'
+import { CARE_STATUS_LABELS, serviceName } from '../../lib/labels.js'
+
+const statusName = (s) => CARE_STATUS_LABELS[s].toLowerCase()
+
+/** What happened to a care plan item, e.g. "now attending (was waiting for a reply)". */
+function careAction({ eventType, fromStatus, toStatus }) {
+  if (eventType === 'CHECKED_IN') return 'checked in'
+  if (eventType === 'CREATED') return toStatus === 'ATTENDING' ? 'added to the plan, attending' : 'added to the plan'
+  if (toStatus === 'CLOSED') return 'removed'
+  return `now ${statusName(toStatus)} (was ${statusName(fromStatus)})`
+}
+
+/** One list out of the three kinds of history: [key, moment, title, details]. */
+const entries = ({ careEvents, received, profileRequests }) => [
+  ...careEvents.map((e) => [
+    e.eventId, e.occurredAt,
+    `${serviceName(e.serviceType, e.serviceLabel)} (${e.internal ? 'us' : e.providerOrganizationName})${e.familyName ? `, ${e.familyName} family` : ''}: ${careAction(e)}`,
+    [e.note, e.actedByName && `by ${e.actedByName}`, e.actedByOrganizationName],
+  ]),
+  ...received.map((h) => [
+    h.handoutId, `${h.handedOn}T12:00:00`, `${h.stockItemName || h.description}${h.quantity > 1 ? ` × ${h.quantity}` : ''}: received`,
+    [h.projectName, h.givenByName && `by ${h.givenByName}`, h.organizationName],
+  ]),
+  ...profileRequests.filter((r) => r.status === 'COMPLETED').map((r) => [
+    r.requestId, r.completedAt, `Profile completed by ${r.assigneeOrganizationName}`, [r.completedByName && `by ${r.completedByName}`, r.note],
+  ]),
+].sort((a, b) => b[1].localeCompare(a[1]))
 
 export default function HistorySheet({ person, onClose }) {
-  const care = useCareHistory(person.personId)
-  const received = useReceived(person.personId)
-  const requests = usePersonProfileRequests(person.personId)
-  const failed = [care, received, requests].find((q) => q.isError) || null
-  const loading = care.isPending || received.isPending || requests.isPending
-  const entries = loading || failed ? [] : mergeHistory(care.data, received.data, requests.data)
-
+  const history = useApi(`/people/${person.personId}/history`, FRESH)
   return (
-    <Sheet title={`History for ${person.name} ${person.surname}`} onClose={onClose}>
-      {loading && <Skeleton height={160} />}
-      {failed && <p className="message error">{failed.error.message || 'Could not load the history'}</p>}
-      {!loading && !failed && (
-        <>
-          <p className="muted">
-            Check-ins and changes on their care plan (and their family&apos;s), and what they have received through projects.
-          </p>
-          <ul className="mt">
-            {entries.map((e) => (
-              <li key={e.key} className="list-row">
-                <div className="grow">
-                  <strong>{e.title}</strong>
-                  <div className="meta">{formatDateTime(e.at)}{e.meta ? ` · ${e.meta}` : ''}</div>
-                </div>
-              </li>
-            ))}
-            {entries.length === 0 && <li className="muted">Nothing has happened yet.</li>}
-          </ul>
-        </>
-      )}
+    <Sheet title={`History for ${fullName(person)}`} onClose={onClose}>
+      <Load from={history} height={160} error="Could not load the history">
+        {(data) => (
+          <>
+            <p className="muted">Check-ins and changes on their care plan (and their family&apos;s), and what they have received through projects.</p>
+            <ul className="mt">
+              {entries(data).map(([key, at, title, details]) => (
+                <Row key={key} title={<strong>{title}</strong>} meta={[formatDateTime(at), ...details].filter(Boolean).join(' · ')} />
+              ))}
+              {entries(data).length === 0 && <li className="muted">Nothing has happened yet.</li>}
+            </ul>
+          </>
+        )}
+      </Load>
     </Sheet>
   )
 }

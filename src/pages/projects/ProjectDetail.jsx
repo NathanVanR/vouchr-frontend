@@ -1,101 +1,96 @@
-import { Link, useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { useAuth } from '../../app/context.js'
+import PageHero from '../../components/PageHero.jsx'
+import { Action, Badge, Load } from '../../components/ui.jsx'
+import { useApi } from '../../lib/api.js'
 import { projectDates } from '../../lib/format.js'
 import { PROJECT_MODE_LABELS, projectTypeName, serviceName } from '../../lib/labels.js'
-import { useAuth } from '../../auth/useAuth.js'
-import { useBeneficiaries, useParticipants, useProject } from '../../hooks/projects.js'
-import PageHero from '../../components/PageHero.jsx'
-import { CardSkeletons } from '../../components/Skeleton.jsx'
-import SettingsCard from './SettingsCard.jsx'
+import { EventRow } from '../area/AreaCalendar.jsx'
+import EventSheet from '../area/EventSheet.jsx'
+import { EnrolCard, EnrolledPeople } from './Enrolment.jsx'
+import { ActivityCard, HandoutCard, ReceiveCard, StockCard } from './Ledger.jsx'
 import ParticipantsCard from './ParticipantsCard.jsx'
-import EnrolCard from './EnrolCard.jsx'
-import EnrolledPeople from './EnrolledPeople.jsx'
-import StockCard from './StockCard.jsx'
-import ReceiveCard from './ReceiveCard.jsx'
-import HandoutCard from './HandoutCard.jsx'
-import ActivityCard from './ActivityCard.jsx'
-import DatesCard from './DatesCard.jsx'
+import { SettingsCard } from './ProjectForm.jsx'
 
-export default function ProjectDetail() {
-  const { id } = useParams()
+const BACK = ['/app/projects', 'Projects']
+
+/** Key days of a project. They are calendar events linked to it, so they also show on the Area calendar unless hidden. */
+function DatesCard({ project }) {
+  const events = useApi(`/projects/${project.projectId}/events`)
+  const [sheet, setSheet] = useState(null) // { event? }
+  const canSchedule = project.canEdit && !project.participant && project.status === 'ACTIVE' // only whoever runs the project
+  const run = projectDates(project)
+  if (!canSchedule && !run && events.data?.length === 0) return null
+  return (
+    <section className="card">
+      <div className="row-between">
+        <h2>Dates</h2>
+        {canSchedule && <Action onClick={() => setSheet({})}>Add a date</Action>}
+      </div>
+      {run && <p className="muted">Runs: {run}</p>}
+      <Load from={events} height={40} error="Could not load the dates.">
+        {(list) => (
+          <ul className="mt">
+            {list.map((e) => <EventRow key={e.eventId} event={e} onEdit={canSchedule && ((event) => setSheet({ event }))} />)}
+            {list.length === 0 && <li className="muted">No key dates yet.</li>}
+          </ul>
+        )}
+      </Load>
+      {sheet && <EventSheet orgId={project.organizationId} projectId={project.projectId} event={sheet.event} onClose={() => setSheet(null)} />}
+    </section>
+  )
+}
+
+function Project({ project: p }) {
   const { orgs, activeOrgId } = useAuth()
-  const project = useProject(id)
-  const participants = useParticipants(id)
-  const beneficiaries = useBeneficiaries(id)
-
-  if (project.isPending) {
-    return (
-      <>
-        <PageHero title="Project" back={{ to: '/app/projects', label: 'Projects' }} />
-        <div className="page-body"><CardSkeletons count={3} /></div>
-      </>
-    )
-  }
-  if (project.isError) {
-    return (
-      <>
-        <PageHero title="Project" back={{ to: '/app/projects', label: 'Projects' }} />
-        <div className="page-body">
-          <p className="message error">{project.error.message || 'Could not load this project.'}</p>
-          <Link to="/app/projects" className="btn btn-ghost">Back to projects</Link>
-        </div>
-      </>
-    )
-  }
-
-  const p = project.data
-  const people = participants.data ?? []
-
-  // The organisation whose people we enrol: the active one when it takes part, otherwise one of ours that does.
-  const involved = new Set([p.organizationId, ...people.filter((x) => x.status === 'ACTIVE').map((x) => x.organizationId)])
-  const mine = Object.keys(orgs).filter((orgId) => involved.has(orgId))
-  const enrolOrgId = mine.includes(activeOrgId) ? activeOrgId : mine[0] || p.organizationId
-
+  const participants = useApi(`/projects/${p.projectId}/participants`).data ?? []
+  const enrolments = useApi(`/projects/${p.projectId}/enrolments`)
+  // whose people we enrol: the active organisation when it takes part, otherwise one of ours that does
+  const involved = [p.organizationId, ...participants.filter((x) => x.status === 'ACTIVE').map((x) => x.organizationId)]
+  const ours = [activeOrgId, ...Object.keys(orgs)].find((id) => involved.includes(id)) || p.organizationId
   const canAdd = p.canEdit && p.status === 'ACTIVE'
-  const collects = p.mode !== 'DISTRIBUTE'
   const gives = p.mode !== 'COLLECT'
-  // people are only enrolled when the project gives things out and records who got them
-  const named = gives && !p.openHandout
-
+  const named = gives && !p.openHandout // people are only enrolled when the project records who got something
+  const shared = { project: p, orgId: ours, enrolled: enrolments.data ?? [] }
   return (
     <>
       <PageHero
-        back={{ to: '/app/projects', label: 'Projects' }}
-        eyebrow={`${projectTypeName(p.projectType, p.typeLabel)} · ${p.organizationName}`}
-        title={p.name}
-        subtitle={[projectDates(p), p.description].filter(Boolean).join(' · ') || undefined}
+        back={BACK} eyebrow={`${projectTypeName(p.projectType, p.typeLabel)} · ${p.organizationName}`} title={p.name}
+        subtitle={[projectDates(p), p.description].filter(Boolean).join(' · ')}
       />
-
       <div className="page-body">
         <div className="badges">
-          {p.status === 'ARCHIVED' && <span className="badge">Archived</span>}
-          {p.participant && <span className="badge ok">Joined</span>}
-          <span className="badge">{PROJECT_MODE_LABELS[p.mode] || p.mode}</span>
-          {p.openHandout && <span className="badge info">Open handout: no names</span>}
-          {p.requiredServiceType && (
-            <span className="badge info">
-              Requires {serviceName(p.requiredServiceType).toLowerCase()}
-            </span>
-          )}
+          {p.status === 'ARCHIVED' && <Badge>Archived</Badge>}
+          {p.participant && <Badge tone="ok">Joined</Badge>}
+          <Badge>{PROJECT_MODE_LABELS[p.mode]}</Badge>
+          {p.openHandout && <Badge tone="info">Open handout: no names</Badge>}
+          {p.requiredServiceType && <Badge tone="info">Requires {serviceName(p.requiredServiceType).toLowerCase()}</Badge>}
         </div>
-
         {p.participant && (
-          <p className="message">
-            This project is run by {p.organizationName}. You can enrol your own people in it; only they can change its settings.
-          </p>
+          <p className="message">This project is run by {p.organizationName}. You can enrol your own people in it; only they can change its settings.</p>
         )}
-
-        {p.canAdmin && <SettingsCard key={`${p.status}-${p.mode}-${p.openHandout}-${p.hiddenFromArea}-${p.startsOn}-${p.endsOn}-${p.requiredServiceType}-${p.requirementEnforcement}`} project={p} />}
-        {(p.canEdit || p.canAdmin) && (
-          <ParticipantsCard project={p} participants={people} enrolOrgId={enrolOrgId} />
-        )}
+        {p.canAdmin && <SettingsCard project={p} />}
+        {p.canEdit && <ParticipantsCard participants={participants} {...shared} />}
         <DatesCard project={p} />
         <StockCard project={p} />
-        {canAdd && collects && <ReceiveCard project={p} enrolOrgId={enrolOrgId} />}
-        {canAdd && gives && <HandoutCard project={p} enrolOrgId={enrolOrgId} enrolled={beneficiaries.data ?? []} />}
+        {canAdd && p.mode !== 'DISTRIBUTE' && <ReceiveCard {...shared} />}
+        {canAdd && gives && <HandoutCard {...shared} />}
         <ActivityCard project={p} />
-        {named && canAdd && <EnrolCard project={p} enrolOrgId={enrolOrgId} enrolled={beneficiaries.data ?? []} />}
-        {named && <EnrolledPeople project={p} participants={people} beneficiaries={beneficiaries} />}
+        {canAdd && named && <EnrolCard {...shared} />}
+        {named && <EnrolledPeople project={p} enrolments={enrolments} showOrg={involved.length > 1} />}
       </div>
+    </>
+  )
+}
+
+export default function ProjectDetail() {
+  const project = useApi(`/projects/${useParams().id}`)
+  if (project.data) return <Project key={project.data.projectId} project={project.data} />
+  return (
+    <>
+      <PageHero title="Project" back={BACK} />
+      <div className="page-body"><Load from={project} count={3} error="Could not load this project." /></div>
     </>
   )
 }

@@ -1,19 +1,12 @@
 // Picks the API and Supabase settings by hostname, same values as the old js/config.js.
 const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname)
 
-// STAGING build (Cloudflare Pages env var VITE_STAGING=true): a separate API and database with made-up data, and a
-// "log in as a test user" screen instead of Supabase. The flag is baked in at build time, so a production build
-// (no flag) can never behave like staging.
+// STAGING build (VITE_STAGING=true on Cloudflare Pages): its own API with made-up data, and a "log in as a test user" page
+// instead of Supabase. The flag is baked in when building, so a production build can never behave like staging.
 export const isStaging = import.meta.env.VITE_STAGING === 'true'
-const stagingApi = import.meta.env.VITE_API_BASE_URL || ''
+const stagingApi = import.meta.env.VITE_API_BASE_URL
 
-export const config = isStaging
-  ? {
-      // the auth client needs some URL; staging never calls it (see lib/stagingLogin.js)
-      supabase: { url: stagingApi || 'https://staging.invalid', anonKey: 'staging' },
-      apiBaseUrl: stagingApi,
-    }
-  : isLocal
+const real = isLocal
   ? {
       // Local: Vite dev server + local Supabase (GoTrue) + local API
       supabase: {
@@ -31,3 +24,6 @@ export const config = isStaging
       },
       apiBaseUrl: 'https://vouchr-backend-39348059822.africa-south1.run.app',
     }
+
+// the auth client needs an address, but staging never calls it
+export const config = isStaging ? { supabase: { url: stagingApi, anonKey: 'staging' }, apiBaseUrl: stagingApi } : real

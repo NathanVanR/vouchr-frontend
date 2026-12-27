@@ -65,9 +65,6 @@
 .action-tile:disabled { opacity: 0.5; }
 .split { display: grid; grid-template-columns: 1fr; gap: 14px; }
 @media (min-width: 1000px) { .split { grid-template-columns: 340px minmax(0, 1fr); align-items: start; } }
-.family-member { display: inline-flex; align-items: center; gap: 6px; background: var(--bg); border-radius: 99px; padding: 4px 12px 4px 4px; margin: 0 6px 6px 0; font-weight: 600; font-size: 13px; }
-.family-member i { width: 24px; height: 24px; border-radius: 50%; background: var(--g); color: #fff; font-style: normal; font-size: 10px; display: grid; place-items: center; }
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; }
 .wizard-steps { display: flex; gap: 6px; margin-bottom: 14px; }
 .wizard-steps i { flex: 1; height: 5px; border-radius: 9px; background: var(--track); }
 .wizard-steps i.on { background: var(--g); }

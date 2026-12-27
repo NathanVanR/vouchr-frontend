@@ -1,119 +1,74 @@
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { answerProjectParticipant, inviteProjectParticipant } from '../../lib/api.js'
-import { useApiMutation } from '../../hooks/useApiMutation.js'
-import { useDialogs } from '../../dialogs/useDialogs.js'
-import { projectKeys, usePartnerships } from '../../hooks/projects.js'
-import Field from '../../components/Field.jsx'
+import { useDialogs } from '../../app/context.js'
+import { Select, Submit } from '../../components/form.jsx'
+import { Action, Badge, Card, Row } from '../../components/ui.jsx'
+import { api, useApi, useSave } from '../../lib/api.js'
+import { PARTICIPANT_BADGES, activePartners } from '../../lib/labels.js'
+import { useForm } from '../../lib/forms.js'
 
-const STATUS_BADGES = {
-  PENDING: ['info', 'Invited'],
-  REQUESTED: ['info', 'Asked to join'],
-  ACTIVE: ['ok', 'Taking part'],
-  DECLINED: ['bad', 'Declined'],
-  ENDED: ['bad', 'Ended'],
+function Invite({ project, participants }) {
+  const partnerships = useApi(`/organizations/${project.organizationId}/partnerships`)
+  const open = participants.filter((p) => ['PENDING', 'REQUESTED', 'ACTIVE'].includes(p.status)).map((p) => p.organizationId)
+  const options = activePartners(partnerships.data, project.organizationId).filter((o) => !open.includes(o.id))
+  const form = useForm({ organizationId: '' })
+  const organizationId = options.find((o) => o.id === form.values.organizationId)?.id || options[0]?.id
+  const invite = useSave(
+    () => api.post(`/projects/${project.projectId}/participants`, { organizationId, status: 'PENDING' }),
+    'Invitation sent. Their admin can accept it on their dashboard.',
+  )
+  if (partnerships.isPending) return null
+  if (!options.length) return <p className="muted small mt">To invite another organisation, first agree a partnership with it on the Partners tab.</p>
+  return (
+    <form className="mt" onSubmit={(e) => { e.preventDefault(); invite.mutate() }}>
+      <Select form={form} name="organizationId" label="Invite a partner organisation" options={options.map((o) => [o.id, o.name])} value={organizationId} />
+      <Submit saving={invite.isPending} label="Send invitation" busyLabel="Sending…" />
+    </form>
+  )
 }
 
 /** Other organisations working on this project, and (for the owner's admin) inviting more of them. */
-export default function ParticipantsCard({ project, participants, enrolOrgId }) {
+export default function ParticipantsCard({ project, participants, orgId }) {
   const navigate = useNavigate()
   const { confirm } = useDialogs()
-  const [inviteId, setInviteId] = useState('')
-
-  const partnerships = usePartnerships(project.organizationId, project.canAdmin && project.status === 'ACTIVE')
-
-  // Active partners of the owner that are not already invited.
-  const open = new Set(participants.filter((p) => p.status === 'PENDING' || p.status === 'REQUESTED' || p.status === 'ACTIVE').map((p) => p.organizationId))
-  const options = (partnerships.data ?? [])
-    .filter((p) => p.status === 'ACTIVE')
-    .map((p) =>
-      p.requesterOrganizationId === project.organizationId
-        ? { id: p.partnerOrganizationId, name: p.partnerOrganizationName }
-        : { id: p.requesterOrganizationId, name: p.requesterOrganizationName },
-    )
-    .filter((o) => !open.has(o.id))
-  const chosen = options.some((o) => o.id === inviteId) ? inviteId : options[0]?.id || ''
-
-  const invite = useApiMutation(() => inviteProjectParticipant(project.projectId, chosen), {
-    invalidate: [projectKeys.participants(project.projectId)],
-    success: 'Invitation sent. Their admin can accept it on their dashboard.',
-  })
-  const answer = useApiMutation(({ id, action }) => answerProjectParticipant(id, action), {
-    invalidate: [projectKeys.participants(project.projectId), projectKeys.joinRequests(project.organizationId), projectKeys.list(enrolOrgId)],
-    success: (_, { action }) => (action === 'accept' ? 'They can now take part in this project.' : 'Request declined.'),
-  })
-  const end = useApiMutation((participantId) => answerProjectParticipant(participantId, 'end'), {
-    invalidate: [projectKeys.participants(project.projectId), projectKeys.beneficiaries(project.projectId), projectKeys.list(enrolOrgId)],
-    success: 'Done.',
-    // leaving as a participant takes us out of the project
-    onSuccess: () => { if (project.participant) navigate('/app/projects', { replace: true }) },
-  })
-
-  async function onEnd(participant) {
-    const ok = await confirm({
-      title: participant.status === 'PENDING' ? 'Withdraw this invitation?' : participant.status === 'REQUESTED' ? 'Withdraw this request?' : 'End participation?',
-      message: 'Their people are no longer shown here to the other organisation.',
-      confirmLabel: 'Yes, end it',
-      danger: true,
-    })
-    if (ok) end.mutate(participant.participantId)
+  const answer = useSave(
+    ({ p, status }) => api.patch(`/participants/${p.participantId}`, { status }),
+    (_, { status }) => ({ ACTIVE: 'They can now take part in this project.', DECLINED: 'Request declined.', ENDED: 'Done.' })[status],
+  )
+  const [endLabel, endTitle] = [
+    { PENDING: 'Withdraw invitation', REQUESTED: 'Withdraw request' },
+    { PENDING: 'Withdraw this invitation?', REQUESTED: 'Withdraw this request?' },
+  ]
+  async function end(p) {
+    const message = 'Their people are no longer shown here to the other organisation.'
+    if (!(await confirm({ title: endTitle[p.status] || 'End participation?', message, confirmLabel: 'Yes, end it', danger: true }))) return
+    await answer.mutateAsync({ p, status: 'ENDED' })
+    if (project.participant) navigate('/app/projects', { replace: true }) // we just left it
   }
-
   return (
-    <section className="card">
-      <h2>Partners on this project</h2>
-      <p className="muted">
-        Other organisations can work on this project too. You can invite a partner organisation, or accept a request from another organisation in
-        your area. They enrol their own people. Each organisation sees the other&apos;s people only when those people agreed to be shared with partners.
-      </p>
+    <Card
+      title="Partners on this project"
+      intro="Other organisations can work on this project too. You can invite a partner organisation, or accept a request from another organisation in your area. They enrol their own people. Each organisation sees the other's people only when those people agreed to be shared with partners."
+    >
       <ul className="mt">
-        <li className="list-row">
-          <div className="grow">
-            <strong>{project.organizationName}</strong>
-            <div className="meta">runs this project</div>
-          </div>
-        </li>
+        <Row title={<strong>{project.organizationName}</strong>} meta="runs this project" />
         {participants.map((p) => {
-          const [tone, label] = STATUS_BADGES[p.status] || ['', p.status]
+          const [tone, label] = PARTICIPANT_BADGES[p.status]
+          const asks = p.status === 'REQUESTED' && p.canRespond
+          const leaving = p.organizationId === orgId && project.participant
           return (
-            <li className="list-row" key={p.participantId}>
-              <div className="grow">
-                {p.organizationName} <span className={`badge ${tone}`}>{label}</span>
-              </div>
-              {p.status === 'REQUESTED' && p.canRespond && (
+            <Row
+              key={p.participantId} title={<>{p.organizationName} <Badge tone={tone}>{label}</Badge></>}
+              actions={asks ? (
                 <>
-                  <button type="button" className="btn btn-sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: p.participantId, action: 'accept' })}>Accept</button>
-                  <button type="button" className="link-btn danger" disabled={answer.isPending} onClick={() => answer.mutate({ id: p.participantId, action: 'decline' })}>Decline</button>
+                  <Action disabled={answer.isPending} onClick={() => answer.mutate({ p, status: 'ACTIVE' })}>Accept</Action>
+                  <Action danger disabled={answer.isPending} onClick={() => answer.mutate({ p, status: 'DECLINED' })}>Decline</Action>
                 </>
-              )}
-              {p.canEnd && !(p.status === 'REQUESTED' && p.canRespond) && (
-                <button type="button" className="link-btn danger" onClick={() => onEnd(p)}>
-                  {p.status === 'PENDING' ? 'Withdraw invitation' : p.status === 'REQUESTED' ? 'Withdraw request' : p.organizationId === enrolOrgId && project.participant ? 'Leave project' : 'Remove'}
-                </button>
-              )}
-            </li>
+              ) : p.canEnd && <Action danger onClick={() => end(p)}>{endLabel[p.status] || (leaving ? 'Leave project' : 'Remove')}</Action>}
+            />
           )
         })}
       </ul>
-
-      {project.canAdmin && project.status === 'ACTIVE' && (
-        options.length > 0 ? (
-          <div className="mt">
-            <Field label="Invite a partner organisation">
-              <select value={chosen} onChange={(e) => setInviteId(e.target.value)}>
-                {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-              </select>
-            </Field>
-            <button type="button" className="btn" disabled={invite.isPending} onClick={() => invite.mutate()}>
-              {invite.isPending ? 'Sending…' : 'Send invitation'}
-            </button>
-          </div>
-        ) : (
-          !partnerships.isPending && (
-            <p className="muted small mt">To invite another organisation, first agree a partnership with it on the Partners tab.</p>
-          )
-        )
-      )}
-    </section>
+      {project.canAdmin && project.status === 'ACTIVE' && <Invite project={project} participants={participants} />}
+    </Card>
   )
 }

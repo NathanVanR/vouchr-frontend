@@ -14,27 +14,36 @@ npm run preview    # serve dist/ locally
 ```
 
 The API and the local Supabase Auth (GoTrue) must be running for real data: see the root `CLAUDE.md`
-(`docker compose up -d`, then the backend with the `local` profile). Without them, open `/demo` for sample data.
+(`docker compose up -d`, then the backend). Without them, open `/demo` for sample data.
 
 ## Layout
 
 ```
 src/
   config.js            API + Supabase settings, chosen by hostname (localhost vs production)
-  router.jsx           routes; every page is lazy-loaded
-  lib/                 api.js (all API calls), demo-data.js (the demo backend), validation.js, labels.js, format.js
-  auth/                AuthProvider (Supabase session + /api/users/me + active organisation), RequireAuth
-  hooks/               TanStack Query hooks per area, useApiMutation (write + refresh lists + toast)
-  components/          AppShell, PageHero, Sheet (bottom sheet / modal), MemberPicker, SignaturePad, ...
-  dialogs/, toast/     confirm()/prompt() replacements and toasts
-  pages/               projects/, people/, families/, partners/, care/, admin/, plus Landing, Login, Register...
+  router.jsx           every page and its address; pages are loaded on demand
+  app/                 what the whole app shares: who is signed in (AuthProvider), toasts and questions (Feedback)
+  components/          ui.jsx (Card, Row, Load, Sheet...), form.jsx (Input, Select, DateInput...), AppShell, PageHero...
+  lib/                 api.js, supabase.js (signing in), validation.js, labels.js, format.js, demo-data.js (the demo's API)
+  pages/               projects/, people/, families/, partners/, care/, area/, account/, admin/, plus Landing, Login, Register...
   styles/              tokens.css (colours, radii), base.css, shell.css, pages.css
 ```
+
+Reading and writing data take the address, so a new endpoint needs no extra code:
+
+```jsx
+const people = useApi(`/organizations/${orgId}/people`)
+const save = useSave((details) => api.patch(`/people/${id}`, details), 'Details saved.', onClose)
+<Load from={people} error="Failed to load people.">{(list) => ...}</Load>
+```
+
+After any write, everything on the screen is read again, so there are no lists of what to refresh.
 
 ## Notes
 
 - Auth uses `@supabase/auth-js` directly (only Auth is used), not the full `supabase-js`, which keeps the bundle small.
   The storage key matches supabase-js, so people signed in on the old site stay signed in.
+- Staging (`VITE_STAGING=true`, set on Cloudflare Pages) swaps signing in for a list of made-up people: `pages/Staging.jsx`.
 - Demo mode (`/demo`) answers every API call from `lib/demo-data.js` and keeps its state in `sessionStorage`.
 - Deploy: pushing to `master` runs `.github/workflows/deploy.yml`, which lints, builds and publishes to GitHub Pages (Settings > Pages > Source: GitHub Actions).
   `public/CNAME` keeps the `vouchr.natevr.net` domain.

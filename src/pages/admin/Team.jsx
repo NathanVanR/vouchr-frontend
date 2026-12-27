@@ -1,46 +1,30 @@
-import { useState } from 'react'
-import { addStaff } from '../../lib/api.js'
-import { useAuth } from '../../auth/useAuth.js'
-import { useApiMutation } from '../../hooks/useApiMutation.js'
+import { useAuth } from '../../app/context.js'
 import PageHero from '../../components/PageHero.jsx'
-import Field from '../../components/Field.jsx'
+import { Input, Select, Submit } from '../../components/form.jsx'
+import { Card } from '../../components/ui.jsx'
+import { api, useSave } from '../../lib/api.js'
+import { clean, useForm } from '../../lib/forms.js'
 
 /** Attach an existing staff account to the active organisation (admins only). */
 export default function Team() {
   const { activeOrgId, activeOrg, isAdmin } = useAuth()
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState('STAFF')
-
-  const add = useApiMutation(
-    () => addStaff({ email: email.trim(), role, organizationId: activeOrgId, organizationName: activeOrg?.name }),
-    { success: 'Staff member added.', onSuccess: () => setEmail('') },
-  )
-
+  const form = useForm({ email: '', role: 'STAFF' })
+  const add = useSave(() => api.post(`/organizations/${activeOrgId}/staff`, clean(form.values)), 'Staff member added.', () => form.set({ email: '' }))
   return (
     <>
-      <PageHero back={{ to: '/app/projects', label: 'Back to the app' }} eyebrow={activeOrg?.name || 'Organisation administration'} title="Team management" />
+      <PageHero back={['/app/projects', 'Back to the app']} eyebrow={activeOrg.name} title="Team management" />
       <div className="page-body">
-        {!isAdmin ? (
-          <p className="message">Only organisation admins can manage the team.</p>
-        ) : (
-          <section className="card">
-            <h2>Add a staff member</h2>
-            <p className="muted">Enter the email address of a registered staff account to attach them to {activeOrg?.name || 'your organisation'}.</p>
+        {!isAdmin && <p className="message">Only organisation admins can manage the team.</p>}
+        {isAdmin && (
+          <Card title="Add a staff member" intro={`Enter the email address of a registered staff account to attach them to ${activeOrg.name}.`}>
             <form className="mt" onSubmit={(e) => { e.preventDefault(); add.mutate() }}>
               <div className="field-row">
-                <Field label="Staff work email">
-                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@organisation.org" required />
-                </Field>
-                <Field label="Role">
-                  <select value={role} onChange={(e) => setRole(e.target.value)}>
-                    <option value="STAFF">Staff</option>
-                    <option value="ADMIN">Admin</option>
-                  </select>
-                </Field>
+                <Input form={form} name="email" label="Staff work email" type="email" placeholder="colleague@organisation.org" required />
+                <Select form={form} name="role" label="Role" options={{ STAFF: 'Staff', ADMIN: 'Admin' }} />
               </div>
-              <button type="submit" className="btn" disabled={add.isPending}>{add.isPending ? 'Adding…' : 'Add member'}</button>
+              <Submit saving={add.isPending} label="Add member" busyLabel="Adding…" />
             </form>
-          </section>
+          </Card>
         )}
       </div>
     </>
