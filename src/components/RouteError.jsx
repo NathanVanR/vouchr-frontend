@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useRouteError } from 'react-router-dom'
 import { isStaleChunkError, reloadForNewVersion, reloadedRecently } from '../lib/staleVersion.js'
-import { Splash } from './Skeleton.jsx'
+import { Splash } from './ui.jsx'
 
 export default function RouteError() {
   const error = useRouteError()

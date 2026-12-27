@@ -1,113 +1,66 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase.js'
-import { getMe } from '../lib/api.js'
-import { isEmailNotConfirmed, resendConfirmation } from '../lib/authFlow.js'
-import { useAuth } from '../auth/useAuth.js'
-import AuthLayout from '../components/AuthLayout.jsx'
-import Field from '../components/Field.jsx'
-import GoogleButton from '../components/GoogleButton.jsx'
-import PasswordField from '../components/PasswordField.jsx'
+import { useAuth } from '../app/context.js'
+import AuthLayout, { GoogleButton, Password } from '../components/AuthLayout.jsx'
+import { Input, Submit } from '../components/form.jsx'
+import { Problem } from '../components/ui.jsx'
+import { api } from '../lib/api.js'
+import { auth, must, resend } from '../lib/supabase.js'
+import { useAction, useForm } from '../lib/forms.js'
 
 export default function Login() {
   const { status, refresh } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const next = useLocation().state?.from || '/app/projects'
+  const form = useForm({ email: '', password: '' })
+  const [run, busy, error] = useAction()
   const [unconfirmed, setUnconfirmed] = useState(false)
-  const [resent, setResent] = useState('')
+  const [resent, setResent] = useState(false)
+  const email = form.values.email.trim()
 
-  if (status === 'authed') return <Navigate to={location.state?.from || '/app/projects'} replace />
+  if (status === 'authed') return <Navigate to={next} replace />
 
-  async function submit(e) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
+  async function signIn() {
     setUnconfirmed(false)
-    setResent('')
+    setResent(false)
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-      if (signInError) {
-        if (isEmailNotConfirmed(signInError)) {
-          setUnconfirmed(true)
-          setError('You need to confirm your email address before you can sign in. Check your inbox for the link we sent.')
-          return
-        }
-        throw signInError
-      }
-
-      let profile
-      try {
-        profile = await getMe()
-      } catch (err) {
-        if (err.status === 404 || err.status === 403) {
-          // signed up with Supabase but never finished creating the staff profile
-          navigate('/register', { replace: true })
-          return
-        }
-        throw new Error('Could not load your profile. Please try again.', { cause: err })
-      }
-      if (profile.role !== 'STAFF') {
-        await supabase.auth.signOut()
-        throw new Error('This account is not a staff account.')
-      }
-      await refresh()
-      navigate(location.state?.from || '/app/projects', { replace: true })
+      await must(auth.signInWithPassword({ email, password: form.values.password }))
     } catch (err) {
-      console.error('Login error:', err)
-      setError(err.message || 'Login failed. Please check your credentials.')
-    } finally {
-      setBusy(false)
+      if (err.code !== 'email_not_confirmed' && !/not confirmed/i.test(err.message)) throw err
+      setUnconfirmed(true)
+      throw new Error('You need to confirm your email address before you can sign in. Check your inbox for the link we sent.', { cause: err })
     }
-  }
-
-  async function resend() {
-    setResent('')
     try {
-      await resendConfirmation(email.trim())
-      setResent('We sent the confirmation link again.')
+      await api.get('/me')
     } catch (err) {
-      setError(err.message || 'Could not send the email. Please try again in a minute.')
+      if (err.status === 403 || err.status === 404) return navigate('/register', { replace: true }) // never finished registering
+      throw new Error('Could not load your profile. Please try again.', { cause: err })
     }
+    await refresh()
+    return navigate(next, { replace: true })
   }
 
   return (
     <AuthLayout
       title="Welcome back"
       intro="Sign in to your organisation's Vouchr account."
-      headLink={{ to: '/register', label: 'Create account' }}
-      footer={
-        <p className="auth-foot">
-          Don&apos;t have an account? <Link to="/register">Create one</Link>
-        </p>
-      }
+      headLink={['/register', 'Create account']}
+      footer={<>Don&apos;t have an account? <Link to="/register">Create one</Link></>}
     >
       <GoogleButton />
-      <form onSubmit={submit}>
-        <Field label="Email">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@organisation.org"
-            autoComplete="email"
-            required
-          />
-        </Field>
-        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
-        {error && <p className="message error" role="alert" style={{ marginBottom: 14 }}>{error}</p>}
+      <form onSubmit={(e) => { e.preventDefault(); run(signIn, 'Login failed. Please check your credentials.') }}>
+        <Input form={form} name="email" label="Email" type="email" placeholder="you@organisation.org" autoComplete="email" required />
+        <Password form={form} name="password" label="Password" autoComplete="current-password" />
+        <Problem>{error}</Problem>
         {unconfirmed && (
           <p style={{ marginBottom: 14 }}>
-            <button type="button" className="link-btn" onClick={resend}>Send the confirmation link again</button>
-            {resent && <span className="muted small"> {resent}</span>}
+            <button type="button" className="link-btn" onClick={() => run(async () => { await resend('signup', email); setResent(true) }, 'Could not send the email. Please try again in a minute.')}>
+              Send the confirmation link again
+            </button>
+            {resent && <span className="muted small"> We sent the confirmation link again.</span>}
           </p>
         )}
-        <button type="submit" className="btn btn-block" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+        <Submit className="btn btn-block" saving={busy} label="Sign in" busyLabel="Signing in…" />
       </form>
     </AuthLayout>
   )
