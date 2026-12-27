@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api.js'
 import { exitDemoMode, isDemo } from '../lib/demo.js'
 import { local } from '../lib/storage.js'
-import { auth, getSession } from '../lib/supabase.js'
+import { auth, getSession, signOut } from '../lib/supabase.js'
 import { AuthContext } from './context.js'
 
 const sameEmail = (a, b) => a?.toLowerCase() === b?.toLowerCase()
@@ -44,7 +44,7 @@ export default function AuthProvider({ children }) {
   }, [])
   const logout = useCallback(async () => {
     if (demo) return exitDemoMode()
-    await auth.signOut()
+    await signOut()
     queries.clear()
     window.location.href = '/'
     return undefined

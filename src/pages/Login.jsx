@@ -4,9 +4,11 @@ import { useAuth } from '../app/context.js'
 import AuthLayout, { GoogleButton, Password } from '../components/AuthLayout.jsx'
 import { Input, Submit } from '../components/form.jsx'
 import { Problem } from '../components/ui.jsx'
+import { isStaging } from '../config.js'
 import { api } from '../lib/api.js'
 import { auth, must, resend } from '../lib/supabase.js'
 import { useAction, useForm } from '../lib/forms.js'
+import StagingLogin from './Staging.jsx'
 
 export default function Login() {
   const { status, refresh } = useAuth()
@@ -19,6 +21,7 @@ export default function Login() {
   const email = form.values.email.trim()
 
   if (status === 'authed') return <Navigate to={next} replace />
+  if (isStaging) return <StagingLogin />
 
   async function signIn() {
     setUnconfirmed(false)

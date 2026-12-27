@@ -7,6 +7,8 @@ import Feedback from './app/Feedback.jsx'
 import { Splash } from './components/ui.jsx'
 import { queryClient } from './lib/api.js'
 import UpdatePrompt from './components/UpdatePrompt.jsx'
+import { isStaging } from './config.js'
+import { StagingBanner } from './pages/Staging.jsx'
 import { router } from './router.jsx'
 import { reloadForNewVersion } from './lib/staleVersion.js'
 import './styles/tokens.css'
@@ -26,6 +28,7 @@ createRoot(document.getElementById('root')).render(
         <Feedback>
           <RouterProvider router={router} fallbackElement={<Splash />} />
           <UpdatePrompt />
+          {isStaging && <StagingBanner />}
         </Feedback>
       </AuthProvider>
     </QueryClientProvider>

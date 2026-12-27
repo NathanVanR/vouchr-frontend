@@ -1,7 +1,7 @@
 // Signing in. Only Supabase Auth is used (the data lives in the Vouchr API), through @supabase/auth-js instead of the full
 // client, which also bundles realtime, storage and database code. A move to another provider only changes this file.
 import { GoTrueClient } from '@supabase/auth-js'
-import { config } from '../config.js'
+import { config, isStaging } from '../config.js'
 
 const { url, anonKey } = config.supabase
 
@@ -9,10 +9,13 @@ const { url, anonKey } = config.supabase
 const params = new URLSearchParams(`${window.location.hash.replace(/^#/, '')}&${window.location.search.replace(/^\?/, '')}`)
 export const urlError = params.get('error_description') || params.get('error') || null
 
+/** Where the auth client keeps the session; the name supabase-js would use. */
+export const storageKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`
+
 export const auth = new GoTrueClient({
   url: `${url}/auth/v1`,
   headers: { Authorization: `Bearer ${anonKey}`, apikey: anonKey },
-  storageKey: `sb-${new URL(url).hostname.split('.')[0]}-auth-token`, // the name supabase-js would use
+  storageKey,
   autoRefreshToken: true,
   persistSession: true,
   detectSessionInUrl: true,
@@ -39,9 +42,12 @@ export const resend = (type, email) => must(auth.resend({ type, email, options: 
 /** Takes the browser to Google; it comes back to /auth/callback signed in. */
 export const signInWithGoogle = () => must(auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callbackUrl() } }))
 
+/** On staging there is no auth server to tell, so only this browser forgets the session. */
+export const signOut = () => auth.signOut(isStaging ? { scope: 'local' } : undefined)
+
 /** Whether "Continue with Google" is switched on in this environment. */
-export const googleEnabled = () =>
-  fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } })
+export const googleEnabled = async () =>
+  !isStaging && fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } })
     .then((r) => r.json())
     .then((settings) => !!settings.external?.google)
     .catch(() => false)

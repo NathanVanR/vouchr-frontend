@@ -43,6 +43,7 @@ After any write, everything on the screen is read again, so there are no lists o
 
 - Auth uses `@supabase/auth-js` directly (only Auth is used), not the full `supabase-js`, which keeps the bundle small.
   The storage key matches supabase-js, so people signed in on the old site stay signed in.
+- Staging (`VITE_STAGING=true`, set on Cloudflare Pages) swaps signing in for a list of made-up people: `pages/Staging.jsx`.
 - Demo mode (`/demo`) answers every API call from `lib/demo-data.js` and keeps its state in `sessionStorage`.
 - Deploy: pushing to `master` runs `.github/workflows/deploy.yml`, which lints, builds and publishes to GitHub Pages (Settings > Pages > Source: GitHub Actions).
   `public/CNAME` keeps the `vouchr.natevr.net` domain.
