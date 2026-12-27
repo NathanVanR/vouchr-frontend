@@ -1,17 +1,17 @@
 import { Link } from 'react-router-dom'
-import Icon from './Icon.jsx'
+import { Icon } from './Icon.jsx'
 
 /**
  * The green hero at the top of a page (plain page header on desktop).
- * stats: [{ value, label }]  children: extra controls (e.g. filter chips) shown inside the hero under the stats  action: { label, onClick } shows a yellow add button on phones and a button here on desktop.
+ * back: [address, label]   stats: { label: value }  children: extra controls (e.g. filter chips) shown inside the hero under the stats  action: { label, onClick } shows a yellow add button on phones and a button here on desktop.
  */
 export default function PageHero({ eyebrow, title, subtitle, back, stats, action, children }) {
   return (
     <>
       <section className="page-hero">
         {back && (
-          <Link to={back.to} className="back-link">
-            <Icon name="back" /> {back.label}
+          <Link to={back[0]} className="back-link">
+            <Icon name="back" /> {back[1]}
           </Link>
         )}
         <div className="hero-top">
@@ -26,13 +26,10 @@ export default function PageHero({ eyebrow, title, subtitle, back, stats, action
             </button>
           )}
         </div>
-        {stats && stats.length > 0 && (
+        {stats && (
           <div className="stats">
-            {stats.map((s) => (
-              <div className="stat" key={s.label}>
-                <strong>{s.value}</strong>
-                <span>{s.label}</span>
-              </div>
+            {Object.entries(stats).map(([label, value]) => (
+              <div className="stat" key={label}><strong>{value ?? '–'}</strong><span>{label}</span></div>
             ))}
           </div>
         )}

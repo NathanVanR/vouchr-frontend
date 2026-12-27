@@ -1,30 +1,18 @@
-// Demo mode (started from /demo): sample data, no auth, no network. The flag lives in sessionStorage so it is
-// per tab and never touches a real login.
-export function isDemo() {
-  try {
-    return sessionStorage.getItem('vouchrDemo') === '1'
-  } catch {
-    return false
-  }
-}
+// Demo mode (started from /demo): sample data, no login, no network. It lasts as long as the tab.
+import { session } from './storage.js'
 
-/** Fresh sample data every time the demo starts. */
+export const DEMO_STATE = 'vouchrDemoState'
+
+export const isDemo = () => session.get('vouchrDemo') === '1'
+
 export function startDemoMode() {
-  try {
-    sessionStorage.removeItem('vouchrDemoState')
-    sessionStorage.setItem('vouchrDemo', '1')
-  } catch {
-    /* demo still runs without storage for this page */
-  }
+  session.remove(DEMO_STATE)
+  session.set('vouchrDemo', '1')
 }
 
-/** Leaves demo mode (a full reload, so no demo data stays in memory) and returns to the home page. */
+/** A full reload, so no demo data stays in memory. */
 export function exitDemoMode() {
-  try {
-    sessionStorage.removeItem('vouchrDemo')
-    sessionStorage.removeItem('vouchrDemoState')
-  } catch {
-    /* nothing to clear */
-  }
+  session.remove('vouchrDemo')
+  session.remove(DEMO_STATE)
   window.location.href = '/'
 }

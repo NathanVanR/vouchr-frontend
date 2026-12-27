@@ -67,7 +67,7 @@ const PATHS = {
   ),
 }
 
-export default function Icon({ name, small = false }) {
+export function Icon({ name, small = false }) {
   return (
     <svg className={`ic${small ? ' ic-sm' : ''}`} viewBox="0 0 24 24" aria-hidden="true">
       {PATHS[name]}
