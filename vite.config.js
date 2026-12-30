@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt', // the page asks to reload (UpdatePrompt) instead of running stale code after a deploy
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon-v2.svg'],
       manifest: {
         name: 'Vouchr',
         short_name: 'Vouchr',
