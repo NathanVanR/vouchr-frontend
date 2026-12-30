@@ -15,7 +15,7 @@ export function Loading({ count = 1, height = 96 }) {
 export function Splash() {
   return (
     <div className="splash">
-      <img src="/favicon.svg" alt="" />
+      <img src="/favicon-v2.svg" alt="" />
       <span>Vouchr</span>
     </div>
   )

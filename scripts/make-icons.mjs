@@ -1,5 +1,5 @@
-// Generates the PWA icons (public/icon-192.png, icon-512.png): the handwritten white "v" on the Vouchr green.
-// The stroke is the same path as public/favicon.svg. The PNG is a full-bleed green square (the phone rounds or
+// Generates the PWA icons (public/icon-192-v2.png, icon-512-v2.png): the handwritten white "v" on the Vouchr green.
+// The stroke is the same path as public/favicon-v2.svg. The PNG is a full-bleed green square (the phone rounds or
 // crops it), with the v inside the middle 60% so a maskable icon can be cropped to a circle safely.
 // Run once with `node scripts/make-icons.mjs`; the PNGs are committed, so this is not part of the build.
 import { writeFileSync } from 'node:fs'
@@ -27,7 +27,7 @@ const chunk = (type, data) => {
   return out
 }
 
-// The "v" as cubic Béziers on a 64-unit grid (same as favicon.svg): [x0,y0, x1,y1, x2,y2, x3,y3]
+// The "v" as cubic Béziers on a 64-unit grid (same as favicon-v2.svg): [x0,y0, x1,y1, x2,y2, x3,y3]
 const V = [
   [17, 22, 21, 22, 23, 26, 25, 34],
   [25, 34, 26, 40, 29, 43, 33, 40],
@@ -87,5 +87,5 @@ function png(size) {
   ])
 }
 
-for (const size of [192, 512]) writeFileSync(new URL(`../public/icon-${size}.png`, import.meta.url), png(size))
-console.log('Wrote public/icon-192.png and public/icon-512.png')
+for (const size of [192, 512]) writeFileSync(new URL(`../public/icon-${size}-v2.png`, import.meta.url), png(size))
+console.log('Wrote public/icon-192-v2.png and public/icon-512-v2.png')
