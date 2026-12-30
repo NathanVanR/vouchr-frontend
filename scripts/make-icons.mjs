@@ -1,4 +1,4 @@
-// Generates the PWA icons (public/icon-192.png, icon-512.png): the handwritten white "v" on the Vouchr green.
+// Generates the PWA icons (public/icon-192-v2.png, icon-512-v2.png): the handwritten white "v" on the Vouchr green.
 // The stroke is the same path as public/favicon.svg. The PNG is a full-bleed green square (the phone rounds or
 // crops it), with the v inside the middle 60% so a maskable icon can be cropped to a circle safely.
 // Run once with `node scripts/make-icons.mjs`; the PNGs are committed, so this is not part of the build.
@@ -87,5 +87,5 @@ function png(size) {
   ])
 }
 
-for (const size of [192, 512]) writeFileSync(new URL(`../public/icon-${size}.png`, import.meta.url), png(size))
-console.log('Wrote public/icon-192.png and public/icon-512.png')
+for (const size of [192, 512]) writeFileSync(new URL(`../public/icon-${size}-v2.png`, import.meta.url), png(size))
+console.log('Wrote public/icon-192-v2.png and public/icon-512-v2.png')
